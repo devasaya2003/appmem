@@ -1,20 +1,16 @@
 import { Elysia, t } from "elysia";
-import { timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Deps } from "../app";
+import { adminAuth } from "../auth/admin";
 import { generateKey } from "../auth/keys";
 import { appApiKeys, apps } from "../db/schema";
 
-const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const err = t.Object({ error: t.String() });
 const detail = (summary: string) => ({ summary, tags: ["Apps"], security: [{ bearerAuth: [] }], description: "Requires the admin secret as Bearer token." });
 
 export const appsRoutes = ({ db, adminSecret }: Pick<Deps, "db" | "adminSecret">) =>
   new Elysia({ name: "apps" })
-    .onBeforeHandle(({ headers, status }) => {
-      const token = headers.authorization?.match(/^Bearer (.+)$/)?.[1];
-      if (!adminSecret || !token || !same(token, adminSecret)) return status(401, { error: "Unauthorized" });
-    })
+    .use(adminAuth(adminSecret))
     .post(
       "/apps",
       async ({ body, status }) => {
