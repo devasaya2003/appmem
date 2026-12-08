@@ -4,5 +4,19 @@
 }
 
 {$API_DOMAIN} {
-	reverse_proxy api:3000
+	handle /api/v1/* {
+		reverse_proxy api:3000
+	}
+	# eve needs BOTH prefixes, unrewritten: with only /eve/ sessions start but stall.
+	# flush_interval -1 keeps NDJSON streams from being buffered.
+	handle /eve/* {
+		reverse_proxy eve:3000 {
+			flush_interval -1
+		}
+	}
+	handle /.well-known/workflow/* {
+		reverse_proxy eve:3000 {
+			flush_interval -1
+		}
+	}
 }
