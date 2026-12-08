@@ -1,6 +1,16 @@
 {
 	# Let's Encrypt only (Caddy would otherwise fall back to ZeroSSL)
 	acme_ca https://acme-v02.api.letsencrypt.org/directory
+
+	# Caddy only redacts Authorization/Cookie by default; the user's JWT must not reach logs.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-User-Token replace REDACTED
+			}
+		}
+	}
 }
 
 {$API_DOMAIN} {

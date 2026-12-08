@@ -49,7 +49,23 @@ Start without our Caddy and join the other stack's network (see `docker-compose.
 docker compose -f docker-compose.yml -f docker-compose.shared-caddy.yml up -d --build --wait
 ```
 
-Then add to the existing Caddy's site block and reload it (restart it if the single-file mount is stale):
+Then add to the existing Caddy's `Caddyfile` and restart it (a reload can see a stale single-file mount). **Also add the log filter to its global block**, because Caddy logs request headers on errors and only redacts `Authorization`/cookies, so the user's `X-User-Token` JWT would land in the logs:
+
+```
+{
+	# ...existing global options...
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-User-Token replace REDACTED
+			}
+		}
+	}
+}
+```
+
+Site block:
 
 ```
 {$DB_DOMAIN} {
