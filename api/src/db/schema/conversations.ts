@@ -9,6 +9,8 @@ export const conversations = pgTable(
     externalId: text("external_id"),
     userId: text("user_id"),
     title: text("title"),
+    // eve session this conversation is currently served by; replaced when an eve upgrade strands the old one.
+    sessionId: text("session_id").unique(),
     status: text("status").notNull().default("active"),
     metadata: jsonb("metadata"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

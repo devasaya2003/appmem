@@ -8,6 +8,13 @@
       "when": 1796737627255,
       "tag": "0000_green_lorna_dane",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796764886251,
+      "tag": "0001_harness",
+      "breakpoints": true
     }
   ]
 }
