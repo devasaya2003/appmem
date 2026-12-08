@@ -1,12 +1,12 @@
 import { Elysia } from "elysia";
 import { openapi } from "@elysiajs/openapi";
 import { appsRoutes } from "./routes/apps";
+import { agentConfigRoutes } from "./routes/agentConfig";
 import { config } from "./config";
 import { makeDb, type Db } from "./db/client";
 import { conversationRoutes } from "./routes/conversations";
 import { memoryRoutes } from "./routes/memories";
 import { httpGraphiti, type GraphitiClient } from "./graphiti";
-import { messageRoutes } from "./routes/messages";
 
 export type Deps = { db: Db; adminSecret: string; graphiti: GraphitiClient };
 
@@ -25,8 +25,8 @@ export const buildApp = ({ db = makeDb(), adminSecret = config.adminSecret, grap
     )
     .get("/health", () => ({ status: "ok" }), { detail: { summary: "Health check", tags: ["System"] } })
     .use(appsRoutes({ db, adminSecret }))
+    .use(agentConfigRoutes({ db, adminSecret }))
     .use(conversationRoutes(db))
-    .use(messageRoutes(db))
     .use(memoryRoutes(db, graphiti))
     // ROUTES: each slice adds one `.use(...)` line here, using { db, adminSecret }.
     ;
