@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:latest
+    mem_limit: 768m
     environment:
       POSTGRES_USER: appmem
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-appmem}
@@ -16,6 +17,7 @@ services:
 
   falkordb:
     image: falkordb/falkordb:latest
+    mem_limit: 512m
     volumes:
       - falkordata:/var/lib/falkordb/data
     networks: [internal]
@@ -27,9 +29,16 @@ services:
 
   graphiti:
     build: ./graphiti
+    mem_limit: 768m
     environment:
       FALKORDB_HOST: falkordb
       FALKORDB_PORT: "6379"
+      # Provider config is server-held: callers never send LLM keys.
+      EVE_PROVIDER: ${EVE_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      GRAPHITI_INGEST_CONCURRENCY: ${GRAPHITI_INGEST_CONCURRENCY:-3}
     depends_on:
       falkordb: { condition: service_healthy }
     networks: [internal]
@@ -41,10 +50,14 @@ services:
       start_period: 20s
 
   api:
-    build: ./api
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    mem_limit: 256m
     environment:
       DATABASE_URL: postgres://appmem:${POSTGRES_PASSWORD:-appmem}@postgres:5432/appmem
       ADMIN_SECRET: ${ADMIN_SECRET:-}
+      APPMEM_ENCRYPTION_KEY: ${APPMEM_ENCRYPTION_KEY:-}
       GRAPHITI_URL: http://graphiti:8000
       PORT: "3000"
     ports:
@@ -60,9 +73,43 @@ services:
       retries: 10
       start_period: 10s
 
-  # HTTPS in front of the API. Only starts with the "tls" profile (setup.sh enables it when API_DOMAIN is set).
+  # eve agent runtime. Run data lives in its own database (appmem_workflow) on the shared Postgres.
+  eve:
+    build:
+      context: .
+      dockerfile: eve/Dockerfile
+    mem_limit: 768m
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      DATABASE_URL: postgres://appmem:${POSTGRES_PASSWORD:-appmem}@postgres:5432/appmem
+      WORKFLOW_POSTGRES_URL: postgres://appmem:${POSTGRES_PASSWORD:-appmem}@postgres:5432/appmem_workflow
+      # Defaults (50 / 10) are too heavy for a shared 2 vCPU host.
+      WORKFLOW_POSTGRES_WORKER_CONCURRENCY: ${WORKFLOW_POSTGRES_WORKER_CONCURRENCY:-10}
+      WORKFLOW_POSTGRES_MAX_POOL_SIZE: ${WORKFLOW_POSTGRES_MAX_POOL_SIZE:-12}
+      GRAPHITI_URL: http://graphiti:8000
+      APPMEM_ENCRYPTION_KEY: ${APPMEM_ENCRYPTION_KEY:-}
+      EVE_PROVIDER: ${EVE_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+    ports:
+      - "127.0.0.1:${EVE_PORT:-3001}:3000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      graphiti: { condition: service_healthy }
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/eve/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  # HTTPS in front of the API and eve. Only starts with the "tls" profile (setup.sh enables it when API_DOMAIN is set).
   caddy:
     image: caddy:2
+    mem_limit: 128m
     profiles: [tls]
     restart: unless-stopped
     environment:
@@ -76,6 +123,7 @@ services:
       - caddy_config:/config
     depends_on:
       api: { condition: service_healthy }
+      eve: { condition: service_healthy }
     networks: [internal]
 
 networks:
