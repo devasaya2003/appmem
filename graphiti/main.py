@@ -1,13 +1,13 @@
-"""Thin HTTP wrapper over graphiti-core. Provider keys are request-scoped: never stored, never logged."""
+"""Thin HTTP wrapper over graphiti-core. The provider key comes from this service's env only: never stored, never logged."""
 import asyncio
 import os
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import lru_cache
-from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 TIMEOUT_S = 120
 
@@ -18,36 +18,50 @@ EMBEDDING_MODELS = {
 }
 
 
-class Provider(BaseModel):
-    name: Literal["gemini", "openrouter"]
-    api_key: str = Field(min_length=1, repr=False)
-    llm_model: str = Field(min_length=1)
-    small_llm_model: str = Field(min_length=1)  # required on purpose: no default model is ever chosen for the caller
-    embedding_model: str = Field(min_length=1)
+@dataclass(frozen=True)
+class Settings:
+    name: str  # "gemini" | "openrouter"
+    api_key: str = field(repr=False)
+    llm_model: str
+    small_llm_model: str
+    embedding_model: str
+    ingest_concurrency: int = 3
+
+
+def load_settings(env=os.environ) -> Settings:
+    """Server-held provider config. EVE_PROVIDER=google -> Gemini, anything else -> OpenRouter. Fails fast without a key."""
+    if env.get("EVE_PROVIDER") == "google":
+        name, var = "gemini", "GEMINI_API_KEY"
+        models = ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-embedding-001")
+    else:
+        name, var = "openrouter", "OPENROUTER_API_KEY"
+        models = (env.get("OPENROUTER_MODEL") or "google/gemini-3.5-flash", "google/gemini-3.5-flash-lite", "openai/text-embedding-3-small")
+    if not env.get(var):
+        raise RuntimeError(f"{var} is not set (required when the memory provider is {name})")
+    if models[2] not in EMBEDDING_MODELS[name]:
+        raise RuntimeError(f"embedding model '{models[2]}' is not supported for provider '{name}'")
+    return Settings(name, env[var], *models, ingest_concurrency=int(env.get("GRAPHITI_INGEST_CONCURRENCY") or 3))
 
 
 class IngestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a stray `provider` from an old caller is a 422, not silently ignored
     group_id: str = Field(min_length=1, pattern=r"^[A-Za-z0-9_-]+$")
     content: str = Field(min_length=1)
-    provider: Provider
 
 
 class SearchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     group_id: str = Field(min_length=1, pattern=r"^[A-Za-z0-9_-]+$")
     query: str = Field(min_length=1)
-    provider: Provider
     limit: int = Field(default=10, ge=1, le=50)
 
 
-def create_app(make_graphiti, pins) -> FastAPI:
+def create_app(make_graphiti, pins, settings: Settings) -> FastAPI:
     app = FastAPI(title="appmem graphiti")
+    ingest_slots = asyncio.Semaphore(settings.ingest_concurrency)  # ingest runs several LLM calls; cap them (search is cheap)
 
-    def validate(p: Provider):
-        if p.embedding_model not in EMBEDDING_MODELS[p.name]:
-            raise HTTPException(422, f"embedding_model '{p.embedding_model}' is not supported for provider '{p.name}'")
-
-    async def run(p: Provider, coro_fn):
-        g = make_graphiti(p)
+    async def run(coro_fn):
+        g = make_graphiti(settings)
         try:
             return await asyncio.wait_for(coro_fn(g), TIMEOUT_S)
         except asyncio.TimeoutError:
@@ -55,7 +69,7 @@ def create_app(make_graphiti, pins) -> FastAPI:
         except HTTPException:
             raise
         except Exception as e:  # provider/graph errors: surface a sanitized message only
-            raise HTTPException(502, str(e).replace(p.api_key, "[redacted]")[:500])
+            raise HTTPException(502, str(e).replace(settings.api_key, "[redacted]")[:500])
         finally:
             await g.close()
 
@@ -65,10 +79,8 @@ def create_app(make_graphiti, pins) -> FastAPI:
 
     @app.post("/ingest")
     async def ingest(body: IngestIn):
-        p = body.provider
-        validate(p)
         pinned = await pins.get(body.group_id)
-        if pinned and pinned != p.embedding_model:
+        if pinned and pinned != settings.embedding_model:
             raise HTTPException(409, "group already uses a different embedding_model")
 
         async def go(g):
@@ -81,21 +93,20 @@ def create_app(make_graphiti, pins) -> FastAPI:
                 source=_text_source(),
             )
 
-        r = await run(p, go)
+        async with ingest_slots:
+            r = await run(go)
         # Pin only after success so a failed first ingest can't lock the group to a model.
         # shortcut: two concurrent first ingests with different models can both pass the check above; upgrade if that matters.
-        if await pins.pin(body.group_id, p.embedding_model) != p.embedding_model:
+        if await pins.pin(body.group_id, settings.embedding_model) != settings.embedding_model:
             raise HTTPException(409, "group already uses a different embedding_model")
         return {"episode_id": r.episode.uuid, "nodes": len(r.nodes), "edges": len(r.edges), "facts": [e.fact for e in r.edges]}
 
     @app.post("/search")
     async def search(body: SearchIn):
-        p = body.provider
-        validate(p)
         pinned = await pins.get(body.group_id)
-        if pinned and pinned != p.embedding_model:
+        if pinned and pinned != settings.embedding_model:
             raise HTTPException(409, "group already uses a different embedding_model")
-        edges = await run(p, lambda g: g.search(body.query, group_ids=[body.group_id], num_results=body.limit))
+        edges = await run(lambda g: g.search(body.query, group_ids=[body.group_id], num_results=body.limit))
         return {"results": [
             {
                 "uuid": e.uuid, "name": e.name, "fact": e.fact, "episodes": e.episodes,
@@ -142,7 +153,7 @@ class _LazyPins:
         return getattr(FalkorPins(_driver().client), name)
 
 
-def _real_graphiti(p: Provider):
+def _real_graphiti(p: Settings):
     from graphiti_core import Graphiti
     from graphiti_core.cross_encoder.client import CrossEncoderClient
     from graphiti_core.llm_client.config import LLMConfig
@@ -151,7 +162,7 @@ def _real_graphiti(p: Provider):
         async def rank(self, query, passages):
             return [(x, 1.0) for x in passages]
 
-    # Graphiti's own small_model default is hardcoded and may be retired, so the caller always supplies it.
+    # Graphiti's own small_model default is hardcoded and may be retired, so we always pass ours.
     if p.name == "gemini":
         from graphiti_core.embedder.gemini import GeminiEmbedder, GeminiEmbedderConfig
         from graphiti_core.llm_client.gemini_client import GeminiClient
@@ -180,4 +191,4 @@ class _Closing:
         pass
 
 
-app = create_app(_real_graphiti, _LazyPins())
+app = create_app(_real_graphiti, _LazyPins(), load_settings())
