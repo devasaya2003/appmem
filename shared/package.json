@@ -1,0 +1,11 @@
+{
+  "name": "@appmem/shared",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "bun test" },
+  "dependencies": { "postgres": "^4.2.0" },
+  "devDependencies": { "bun-types": "^1.4.5", "typescript": "^7.0.2" }
+}
