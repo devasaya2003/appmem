@@ -1,6 +1,5 @@
 import { config } from "./config";
 
-export type ProviderConfig = { name: "gemini" | "openrouter"; api_key: string; llm_model: string; small_llm_model: string; embedding_model: string };
 export type IngestResult = { episode_id: string; nodes: number; edges: number; facts: string[] };
 export type Fact = {
   uuid: string;
@@ -14,8 +13,8 @@ export type Fact = {
 };
 
 export interface GraphitiClient {
-  ingest(req: { group_id: string; content: string; provider: ProviderConfig }): Promise<IngestResult>;
-  search(req: { group_id: string; query: string; provider: ProviderConfig; limit?: number }): Promise<{ results: Fact[] }>;
+  ingest(req: { group_id: string; content: string }): Promise<IngestResult>;
+  search(req: { group_id: string; query: string; limit?: number }): Promise<{ results: Fact[] }>;
 }
 
 /** Upstream failure carrying the HTTP status the Graphiti service answered with. */
