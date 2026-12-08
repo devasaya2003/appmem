@@ -1,0 +1,5 @@
+{
+  "name": "appmem",
+  "private": true,
+  "workspaces": ["shared", "api", "eve"]
+}
