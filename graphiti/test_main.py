@@ -157,3 +157,25 @@ def test_failed_ingest_does_not_pin_embedding_model(ctx):
     ctx.g.behavior = None
     other = provider(name="openrouter", llm_model="x/y", embedding_model="openai/text-embedding-3-small")
     assert ingest(ctx.client, provider=other).status_code == 200
+
+
+@pytest.mark.parametrize("p", [
+    main.Provider(**provider()),
+    main.Provider(**provider(name="openrouter", llm_model="google/gemini-2.5-flash", embedding_model="openai/text-embedding-3-small")),
+])
+def test_small_model_follows_requested_llm_model(monkeypatch, p):
+    # Graphiti's default small model (gemini-2.5-flash-lite) is retired for new Google users.
+    captured = {}
+    monkeypatch.setattr(main, "_driver", lambda: object())
+    import graphiti_core
+
+    class Fake:
+        add_episode = search = None
+
+        def __init__(self, graph_driver, llm_client, **kw):
+            captured["cfg"] = llm_client.config
+
+    monkeypatch.setattr(graphiti_core, "Graphiti", Fake)
+    main._real_graphiti(p)
+    assert captured["cfg"].model == p.llm_model
+    assert captured["cfg"].small_model == p.llm_model
