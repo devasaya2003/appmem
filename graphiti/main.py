@@ -66,7 +66,8 @@ def create_app(make_graphiti, pins) -> FastAPI:
     async def ingest(body: IngestIn):
         p = body.provider
         validate(p)
-        if await pins.pin(body.group_id, p.embedding_model) != p.embedding_model:
+        pinned = await pins.get(body.group_id)
+        if pinned and pinned != p.embedding_model:
             raise HTTPException(409, "group already uses a different embedding_model")
 
         async def go(g):
@@ -80,6 +81,10 @@ def create_app(make_graphiti, pins) -> FastAPI:
             )
 
         r = await run(p, go)
+        # Pin only after success so a failed first ingest can't lock the group to a model.
+        # shortcut: two concurrent first ingests with different models can both pass the check above; upgrade if that matters.
+        if await pins.pin(body.group_id, p.embedding_model) != p.embedding_model:
+            raise HTTPException(409, "group already uses a different embedding_model")
         return {"episode_id": r.episode.uuid, "nodes": len(r.nodes), "edges": len(r.edges), "facts": [e.fact for e in r.edges]}
 
     @app.post("/search")

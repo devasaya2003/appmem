@@ -144,3 +144,16 @@ def test_key_never_logged(ctx, caplog):
 
 def test_health(ctx):
     assert ctx.client.get("/health").json() == {"status": "ok"}
+
+
+def test_failed_ingest_does_not_pin_embedding_model(ctx):
+    async def boom():
+        raise RuntimeError("provider down")
+
+    ctx.g.behavior = boom
+    assert ingest(ctx.client).status_code == 502
+    assert ctx.pins.d == {}
+    # the caller can retry with a different embedding model
+    ctx.g.behavior = None
+    other = provider(name="openrouter", llm_model="x/y", embedding_model="openai/text-embedding-3-small")
+    assert ingest(ctx.client, provider=other).status_code == 200
