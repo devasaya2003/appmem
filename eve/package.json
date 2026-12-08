@@ -1,0 +1,29 @@
+{
+  "name": "@appmem/eve",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "eve build",
+    "start": "eve start",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "4.0.134",
+    "@appmem/shared": "workspace:*",
+    "@openrouter/ai-sdk-provider": "3.1.0",
+    "@workflow/world-postgres": "5.5.3",
+    "ai": "7.1.2",
+    "eve": "1.10.0",
+    "postgres": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "bun-types": "1.4.5",
+    "typescript": "7.0.2"
+  }
+}
