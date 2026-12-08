@@ -8,9 +8,12 @@ Chat persistence + Graphiti-backed agent memory. Elysia API, Postgres, Graphiti 
 # 1. Docker + Compose plugin
 curl -fsSL https://get.docker.com | sh
 
-# 2. Get the code and run setup (creates .env with random secrets, builds, starts, waits for health)
+# 2. Get the code (skip if already cloned) and enter it
 git clone <your-repo-url> appmem && cd appmem
-./scripts/setup.sh
+
+# 3. Run setup: creates .env with random secrets, builds, starts, waits for health.
+#    API_DOMAIN = your VPS hostname (e.g. srvXXXXXX.hstgr.cloud) -> enables HTTPS via Caddy. Omit for HTTP-only on 127.0.0.1.
+API_DOMAIN=srvXXXXXX.hstgr.cloud ./scripts/setup.sh
 ```
 
 The API listens on `127.0.0.1:3000` only; Postgres, FalkorDB and Graphiti are reachable only on the internal Docker network.
