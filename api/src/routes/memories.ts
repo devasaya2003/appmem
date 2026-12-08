@@ -8,7 +8,8 @@ const Provider = t.Object(
   {
     name: t.Union([t.Literal("gemini"), t.Literal("openrouter")], { description: "LLM/embedding provider" }),
     api_key: t.String({ minLength: 1, description: "Your provider API key. Used for this request only; never stored or logged." }),
-    llm_model: t.String({ minLength: 1, examples: ["gemini-2.5-flash"] }),
+    llm_model: t.String({ minLength: 1, examples: ["gemini-3.5-flash"], description: "Main model for knowledge extraction." }),
+    small_llm_model: t.String({ minLength: 1, examples: ["gemini-3.5-flash-lite"], description: "Cheaper model for Graphiti's simple sub-tasks (e.g. deduplication). Required: no default is chosen for you." }),
     embedding_model: t.String({ minLength: 1, examples: ["gemini-embedding-001"], description: "Must be an embedding model the provider supports; fixed per memory scope after first ingest." }),
   },
   { additionalProperties: false },

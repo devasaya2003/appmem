@@ -10,7 +10,7 @@ KEY = "sk-super-secret-key-123"
 
 
 def provider(**kw):
-    return {"name": "gemini", "api_key": KEY, "llm_model": "gemini-2.5-flash", "embedding_model": "gemini-embedding-001", **kw}
+    return {"name": "gemini", "api_key": KEY, "llm_model": "gemini-3.5-flash", "small_llm_model": "gemini-3.5-flash-lite", "embedding_model": "gemini-embedding-001", **kw}
 
 
 class FakePins:
@@ -161,10 +161,10 @@ def test_failed_ingest_does_not_pin_embedding_model(ctx):
 
 @pytest.mark.parametrize("p", [
     main.Provider(**provider()),
-    main.Provider(**provider(name="openrouter", llm_model="google/gemini-2.5-flash", embedding_model="openai/text-embedding-3-small")),
+    main.Provider(**provider(name="openrouter", llm_model="google/gemini-3.5-flash", small_llm_model="google/gemini-3.5-flash-lite", embedding_model="openai/text-embedding-3-small")),
 ])
-def test_small_model_follows_requested_llm_model(monkeypatch, p):
-    # Graphiti's default small model (gemini-2.5-flash-lite) is retired for new Google users.
+def test_small_model_comes_from_request(monkeypatch, p):
+    # Graphiti's own default small model is retired/unpredictable; we never pick one for the caller.
     captured = {}
     monkeypatch.setattr(main, "_driver", lambda: object())
     import graphiti_core
@@ -178,4 +178,11 @@ def test_small_model_follows_requested_llm_model(monkeypatch, p):
     monkeypatch.setattr(graphiti_core, "Graphiti", Fake)
     main._real_graphiti(p)
     assert captured["cfg"].model == p.llm_model
-    assert captured["cfg"].small_model == p.llm_model
+    assert captured["cfg"].small_model == p.small_llm_model != p.llm_model
+
+
+def test_small_llm_model_is_required(ctx):
+    body = provider()
+    del body["small_llm_model"]
+    assert ingest(ctx.client, provider=body).status_code == 422
+    assert ctx.client.post("/search", json={"group_id": "app_a", "query": "q", "provider": body}).status_code == 422

@@ -1,6 +1,6 @@
 import { config } from "./config";
 
-export type ProviderConfig = { name: "gemini" | "openrouter"; api_key: string; llm_model: string; embedding_model: string };
+export type ProviderConfig = { name: "gemini" | "openrouter"; api_key: string; llm_model: string; small_llm_model: string; embedding_model: string };
 export type IngestResult = { episode_id: string; nodes: number; edges: number; facts: string[] };
 export type Fact = {
   uuid: string;

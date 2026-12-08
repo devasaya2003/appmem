@@ -6,7 +6,7 @@ import { GraphitiError, type GraphitiClient } from "../src/graphiti";
 import { createAppWithKey, resetDb, testDb } from "./helpers";
 
 const KEY = "AIza-super-secret-provider-key";
-const provider = { name: "gemini", api_key: KEY, llm_model: "gemini-2.5-flash", embedding_model: "gemini-embedding-001" };
+const provider = { name: "gemini", api_key: KEY, llm_model: "gemini-3.5-flash", small_llm_model: "gemini-3.5-flash-lite", embedding_model: "gemini-embedding-001" };
 const nodash = (id: string) => id.replaceAll("-", "");
 const userHash = (u: string) => createHash("sha256").update(u).digest("hex").slice(0, 16);
 
@@ -47,6 +47,9 @@ describe("auth + validation", () => {
     expect((await post("", { content: "", provider }, headers)).status).toBe(422);
     expect((await post("", { content: "x", provider: { ...provider, name: "openai" } }, headers)).status).toBe(422);
     expect((await post("", { content: "x", provider: { ...provider, api_key: "" } }, headers)).status).toBe(422);
+    const { small_llm_model: _omit, ...noSmall } = provider;
+    expect((await post("", { content: "x", provider: noSmall }, headers)).status).toBe(422);
+    expect((await post("/search", { query: "x", provider: noSmall }, headers)).status).toBe(422);
     expect((await post("/search", { provider }, headers)).status).toBe(422);
     expect(calls).toHaveLength(0);
   });

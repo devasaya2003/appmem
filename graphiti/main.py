@@ -22,6 +22,7 @@ class Provider(BaseModel):
     name: Literal["gemini", "openrouter"]
     api_key: str = Field(min_length=1, repr=False)
     llm_model: str = Field(min_length=1)
+    small_llm_model: str = Field(min_length=1)  # required on purpose: no default model is ever chosen for the caller
     embedding_model: str = Field(min_length=1)
 
 
@@ -150,19 +151,19 @@ def _real_graphiti(p: Provider):
         async def rank(self, query, passages):
             return [(x, 1.0) for x in passages]
 
-    # small_model defaults to a hardcoded model (gemini-2.5-flash-lite) that may be retired; use the caller's model for both.
+    # Graphiti's own small_model default is hardcoded and may be retired, so the caller always supplies it.
     if p.name == "gemini":
         from graphiti_core.embedder.gemini import GeminiEmbedder, GeminiEmbedderConfig
         from graphiti_core.llm_client.gemini_client import GeminiClient
 
-        llm = GeminiClient(config=LLMConfig(api_key=p.api_key, model=p.llm_model, small_model=p.llm_model))
+        llm = GeminiClient(config=LLMConfig(api_key=p.api_key, model=p.llm_model, small_model=p.small_llm_model))
         emb = GeminiEmbedder(config=GeminiEmbedderConfig(api_key=p.api_key, embedding_model=p.embedding_model))
     else:
         from graphiti_core.embedder.openai import OpenAIEmbedder, OpenAIEmbedderConfig
         from graphiti_core.llm_client.openai_generic_client import OpenAIGenericClient
 
         base = "https://openrouter.ai/api/v1"
-        llm = OpenAIGenericClient(config=LLMConfig(api_key=p.api_key, model=p.llm_model, small_model=p.llm_model, base_url=base))
+        llm = OpenAIGenericClient(config=LLMConfig(api_key=p.api_key, model=p.llm_model, small_model=p.small_llm_model, base_url=base))
         emb = OpenAIEmbedder(config=OpenAIEmbedderConfig(api_key=p.api_key, base_url=base, embedding_model=p.embedding_model))
     return _Closing(Graphiti(graph_driver=_driver(), llm_client=llm, embedder=emb, cross_encoder=NoRerank()))
 
