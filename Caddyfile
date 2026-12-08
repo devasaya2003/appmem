@@ -1,0 +1,8 @@
+{
+	# Let's Encrypt only (Caddy would otherwise fall back to ZeroSSL)
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+{$API_DOMAIN} {
+	reverse_proxy api:3000
+}

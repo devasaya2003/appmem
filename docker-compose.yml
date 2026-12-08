@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:latest
+    environment:
+      POSTGRES_USER: appmem
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-appmem}
+      POSTGRES_DB: appmem
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appmem"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  falkordb:
+    image: falkordb/falkordb:latest
+    volumes:
+      - falkordata:/var/lib/falkordb/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  graphiti:
+    build: ./graphiti
+    environment:
+      FALKORDB_HOST: falkordb
+      FALKORDB_PORT: "6379"
+    depends_on:
+      falkordb: { condition: service_healthy }
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgres://appmem:${POSTGRES_PASSWORD:-appmem}@postgres:5432/appmem
+      ADMIN_SECRET: ${ADMIN_SECRET:-}
+      GRAPHITI_URL: http://graphiti:8000
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      graphiti: { condition: service_healthy }
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # HTTPS in front of the API. Only starts with the "tls" profile (setup.sh enables it when API_DOMAIN is set).
+  caddy:
+    image: caddy:2
+    profiles: [tls]
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  pgdata:
+  falkordata:
+  caddy_data:
+  caddy_config:

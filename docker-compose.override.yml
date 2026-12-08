@@ -1,0 +1,5 @@
+# Dev only (auto-loaded by `docker compose`). Production uses `-f docker-compose.yml` alone.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
