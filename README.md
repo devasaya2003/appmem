@@ -112,6 +112,20 @@ curl -s -X PUT http://127.0.0.1:3000/api/v1/apps/<APP_ID>/agent-config -H "Autho
   }'
 ```
 
+Give the app **skills**: markdown procedures the model loads on demand (cheaper than putting everything in the instructions, which are in every prompt). Admin secret required; edits apply from the user's next message:
+
+```bash
+curl -s -X PUT http://127.0.0.1:3000/api/v1/apps/<APP_ID>/skills/quote-review -H "Authorization: Bearer $ADMIN" \
+  -H 'content-type: application/json' -d '{
+    "description": "Use when the user asks to review a quote.",
+    "content": "1. Open the quote.\n2. Check margins against the price list.",
+    "deferred": false
+  }'
+# also: GET /apps/<APP_ID>/skills, GET|DELETE /apps/<APP_ID>/skills/<name>
+```
+
+The `description` tells the model when to load the skill, so write it as the task that should trigger it. Names use letters, digits, `_` and `-` (max 64); content is capped at 20 KB and an app at 50 skills. Set `deferred: true` for rarely used skills to keep them out of the system prompt (the model finds them by search). Supporting files (`references/`, scripts) are not supported yet.
+
 Interactive API docs: `/api/v1/docs`. OpenAPI JSON: `/api/v1/openapi.json`. eve's own routes (`/eve/v1/*`) are documented in the eve docs and in `docs/fuinno-integration.md`.
 
 ## Resources (shared VPS)

@@ -75,6 +75,7 @@ The agent has two tools, scoped to `[app, user]` automatically: `user__remember`
 
 1. `POST /api/v1/apps` and `POST /api/v1/apps/:id/keys` with the admin secret → the product's `PERSISTANT_API_KEY`.
 2. `PUT /api/v1/apps/:id/agent-config` with `instructions`, `mcp_url`, `mcp_auth_mode` (`forward_user_token` or `static`), `allowed_tools`, optional `model_override`. See the README for an example.
+3. Optionally `PUT /api/v1/apps/:id/skills/:name` for each skill (`description`, `content`, `deferred?`). Skills are loaded on demand by the model; supporting files are not supported yet.
 
 ## Operational notes
 
