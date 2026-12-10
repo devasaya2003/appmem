@@ -31,62 +31,18 @@ Before first run, edit `.env`: set `EVE_PROVIDER` (`google` = Gemini, anything e
 The API listens on `127.0.0.1:3000` and eve on `127.0.0.1:3001`; Postgres, FalkorDB and Graphiti are reachable only on the internal Docker network.
 Always use `docker compose -f docker-compose.yml ...` in production (the `docker-compose.override.yml` is for local dev and publishes Postgres on localhost).
 
-## TLS (Caddy + Let's Encrypt)
+## HTTPS and the shared Caddy edge
 
-1. Open ports 80 and 443 in the VPS firewall. Use any hostname that points at the VPS, e.g. Hostinger's built-in `srvXXXXXX.hstgr.cloud` (shown in hPanel); no DNS setup needed. A custom domain needs an A record → the VPS IPv4.
-2. `API_DOMAIN=srvXXXXXX.hstgr.cloud ./scripts/setup.sh` (saved to `.env`; re-runs reuse it). Caddy then gets and renews the cert and proxies to the API on the internal network.
-3. Docs: `https://srvXXXXXX.hstgr.cloud/api/v1/docs`.
+`./scripts/setup.sh` picks one of two modes automatically:
 
-Leave `API_DOMAIN` empty and Caddy doesn't start (local use). Caddy needs ports 80/443 free, so it won't run on a VPS where another Caddy/nginx already owns them. Postgres, FalkorDB and Graphiti are never published.
+- **Shared edge found** (Docker network `postgres-vps_default` exists with a running Caddy on it): appmem renders `sites/appmem.caddy` into the edge's `sites/` directory, shows a diff, asks `y`, validates, reloads the edge and joins its network. No Caddy of its own. Use `--yes` / `ASSUME_YES=1` to skip the prompt (the diff is always printed) and `--dry-run` to only detect and diff.
+- **No edge**: appmem runs its own Caddy (profile `tls`) when `API_DOMAIN` is set, exactly as before: `API_DOMAIN=srvXXXXXX.hstgr.cloud ./scripts/setup.sh`. Ports 80/443 must be free; open them in the firewall.
 
-**eve needs both `/eve/*` and `/.well-known/workflow/*` forwarded, unrewritten.** With only `/eve/` a session starts but stalls. Streams are NDJSON, so the proxy must not buffer (`flush_interval -1`; already in `Caddyfile`). Verify with `curl -N https://<host>/eve/v1/health`.
+Optional `.env` overrides: `EDGE_NETWORK` (default `postgres-vps_default`) and `EDGE_SITES_DIR` (default: read from the edge container's mount). Re-runs are idempotent; an unchanged snippet is not rewritten or reloaded.
 
-### Sharing a VPS with another Caddy (e.g. the Postgres TLS stack)
+The edge stack must be deployed first. See [`docs/multi-service-caddy.md`](docs/multi-service-caddy.md) for the path-prefix table, the snippet template for new services, streaming/websocket notes and the `X-User-Token` log-redaction requirement.
 
-Start without our Caddy and join the other stack's network (see `docker-compose.shared-caddy.yml`):
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.shared-caddy.yml up -d --build --wait
-```
-
-Then add to the existing Caddy's `Caddyfile` and restart it (a reload can see a stale single-file mount). **Also add the log filter to its global block**, because Caddy logs request headers on errors and only redacts `Authorization`/cookies, so the user's `X-User-Token` JWT would land in the logs:
-
-```
-{
-	# ...existing global options...
-	log {
-		format filter {
-			wrap json
-			fields {
-				request>headers>X-User-Token replace REDACTED
-			}
-		}
-	}
-}
-```
-
-Site block:
-
-```
-{$DB_DOMAIN} {
-	handle /api/v1/* {
-		reverse_proxy appmem-api:3000
-	}
-	handle /eve/* {
-		reverse_proxy appmem-eve:3000 {
-			flush_interval -1
-		}
-	}
-	handle /.well-known/workflow/* {
-		reverse_proxy appmem-eve:3000 {
-			flush_interval -1
-		}
-	}
-	handle {
-		respond "PostgreSQL is up. Connect on port 5432 with sslmode=verify-full." 200
-	}
-}
-```
+**eve needs both `/eve/*` and `/.well-known/workflow/*` forwarded, unrewritten.** With only `/eve/` a session starts but stalls. Streams are NDJSON, so the proxy must not buffer (`flush_interval -1`; already in `edge/appmem.caddy` and `Caddyfile`). Verify with `curl -N https://<host>/eve/v1/health`.
 
 ## Smoke test and first app
 
