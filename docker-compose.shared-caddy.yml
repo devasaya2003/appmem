@@ -1,6 +1,5 @@
-# Use when another Caddy on this VPS already owns ports 80/443 (e.g. the Postgres TLS stack).
-# Joins api and eve to that stack's network so its Caddy can proxy to `appmem-api:3000` and `appmem-eve:3000`.
-# Run: docker compose -f docker-compose.yml -f docker-compose.shared-caddy.yml up -d --build --wait
+# Used by scripts/setup.sh when a shared Caddy edge is found: joins api and eve to the edge's network
+# so its Caddy can proxy to `appmem-api:3000` and `appmem-eve:3000`. Not meant to be run by hand.
 services:
   api:
     networks:
@@ -15,5 +14,5 @@ services:
 
 networks:
   shared:
-    name: postgres-vps_default   # <project name>_default of the existing Caddy's compose project
+    name: ${EDGE_NETWORK:-postgres-vps_default}
     external: true

@@ -1,0 +1,19 @@
+# appmem routes on the shared edge. Installed by scripts/setup.sh into the edge's sites/ directory.
+# Proxy upstreams resolve through the shared network aliases (appmem-api, appmem-eve).
+handle /api/v1/* {
+	reverse_proxy appmem-api:3000
+}
+
+# eve needs BOTH prefixes, unrewritten: with only /eve/ sessions start but stall.
+# flush_interval -1 keeps NDJSON streams from being buffered.
+handle /eve/* {
+	reverse_proxy appmem-eve:3000 {
+		flush_interval -1
+	}
+}
+
+handle /.well-known/workflow/* {
+	reverse_proxy appmem-eve:3000 {
+		flush_interval -1
+	}
+}
