@@ -3,6 +3,7 @@ import { openapi } from "@elysiajs/openapi";
 import { appsRoutes } from "./routes/apps";
 import { agentConfigRoutes } from "./routes/agentConfig";
 import { agentSkillsRoutes } from "./routes/agentSkills";
+import { tenantRoutes } from "./routes/tenant";
 import { config } from "./config";
 import { makeDb, type Db } from "./db/client";
 import { conversationRoutes } from "./routes/conversations";
@@ -28,6 +29,7 @@ export const buildApp = ({ db = makeDb(), adminSecret = config.adminSecret, grap
     .use(appsRoutes({ db, adminSecret }))
     .use(agentConfigRoutes({ db, adminSecret }))
     .use(agentSkillsRoutes({ db, adminSecret }))
+    .use(tenantRoutes({ db }))
     .use(conversationRoutes(db))
     .use(memoryRoutes(db, graphiti))
     // ROUTES: each slice adds one `.use(...)` line here, using { db, adminSecret }.
