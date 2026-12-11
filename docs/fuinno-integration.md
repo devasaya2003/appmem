@@ -71,11 +71,11 @@ appmem checks the conversation belongs to that app and user (else `404`), seeds 
 
 The agent has two tools, scoped to `[app, user]` automatically: `user__remember` (durable facts or preferences about the user, never records read from tools or secrets) and `user__recall_memory`. The caller does nothing. If your product's instructions mention these tools, use these names.
 
-## One-time setup per product (admin)
+## One-time setup per product
 
-1. `POST /api/v1/apps` and `POST /api/v1/apps/:id/keys` with the admin secret → the product's `PERSISTANT_API_KEY`.
-2. `PUT /api/v1/apps/:id/agent-config` with `instructions`, `mcp_url`, `mcp_auth_mode` (`forward_user_token` or `static`), `allowed_tools`, optional `model_override`. See the README for an example.
-3. Optionally `PUT /api/v1/apps/:id/skills/:name` for each skill (`description`, `content`, `deferred?`). Skills are loaded on demand by the model; supporting files are not supported yet.
+1. Admin only: `POST /api/v1/apps` and `POST /api/v1/apps/:id/keys` with the admin secret → the product's `PERSISTANT_API_KEY`. From here on the product manages itself with that API key alone, with no app id: `PUT|GET|DELETE /api/v1/agent-config`, `/api/v1/skills`, `/api/v1/keys` (see the README, "Managing an app with its own API key").
+2. `PUT /api/v1/agent-config` (Bearer = the product's API key; the admin equivalent is `PUT /api/v1/apps/:id/agent-config`) with `instructions`, `mcp_url`, `mcp_auth_mode` (`forward_user_token` or `static`), `allowed_tools`, optional `model_override`. See the README for an example.
+3. Optionally `PUT /api/v1/skills/:name` for each skill (`description`, `content`, `deferred?`). Skills are loaded on demand by the model; supporting files are not supported yet.
 
 ## Operational notes
 

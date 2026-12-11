@@ -56,7 +56,7 @@ curl -s -X POST http://127.0.0.1:3000/api/v1/apps/<APP_ID>/keys -H "Authorizatio
   -H 'content-type: application/json' -d '{"name":"Production"}'   # api_key is shown once
 ```
 
-Give the app an agent (instructions + MCP server). Admin secret required; the static secret is encrypted at rest and never returned:
+Give the app an agent (instructions + MCP server). The static secret is encrypted at rest and never returned. (Admin secret by app id here; after the first key, the app can do this itself with just its API key, see "Managing an app with its own API key" below.)
 
 ```bash
 curl -s -X PUT http://127.0.0.1:3000/api/v1/apps/<APP_ID>/agent-config -H "Authorization: Bearer $ADMIN" \
@@ -81,6 +81,28 @@ curl -s -X PUT http://127.0.0.1:3000/api/v1/apps/<APP_ID>/skills/quote-review -H
 ```
 
 The `description` tells the model when to load the skill, so write it as the task that should trigger it. Names use letters, digits, `_` and `-` (max 64); content is capped at 20 KB and an app at 50 skills. Set `deferred: true` for rarely used skills to keep them out of the system prompt (the model finds them by search). Supporting files (`references/`, scripts) are not supported yet.
+
+### Managing an app with its own API key
+
+After the platform admin creates the app and its first key (above), the app manages itself with **only its API key**. The app is taken from the Bearer key, so there is no app id in these URLs. The admin secret is not accepted on them (`401`), and a key can only ever see its own app's data.
+
+```bash
+KEY=agent_...   # the app's API key
+API=http://127.0.0.1:3000/api/v1
+H="Authorization: Bearer $KEY"
+curl -s $API/app -H "$H"                                                     # the app this key belongs to
+curl -s $API/keys -H "$H"                                                    # list keys (prefix, name, last used; never the key)
+curl -s -X POST $API/keys -H "$H" -H 'content-type: application/json' -d '{"name":"ci"}'   # new key, shown once (max 20)
+curl -s -X DELETE $API/keys/<KEY_ID> -H "$H"                                 # revoke (not the key you are using: 409)
+curl -s -X PUT $API/skills/quote-review -H "$H" -H 'content-type: application/json' \
+  -d '{"description":"Use when ...","content":"1. ..."}'                     # create or replace
+curl -s $API/skills -H "$H"                                                  # also: GET|DELETE /skills/<name>
+curl -s -X PUT $API/agent-config -H "$H" -H 'content-type: application/json' \
+  -d '{"instructions":"You are the ... assistant."}'                         # instructions + MCP settings
+curl -s $API/agent-config -H "$H"                                            # also: DELETE /agent-config
+```
+
+Same request and response shapes as the admin routes (`/apps/:id/...`, which keep requiring the admin secret). `POST /apps` stays admin-only. Any key of an app can create and revoke that app's other keys and set its agent config (including `mcp_url`), so treat app keys as tenant-admin credentials.
 
 Interactive API docs: `/api/v1/docs`. OpenAPI JSON: `/api/v1/openapi.json`. eve's own routes (`/eve/v1/*`) are documented in the eve docs and in `docs/fuinno-integration.md`.
 
